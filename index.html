@@ -520,6 +520,27 @@ let state = {
   history: []
 };
 
+// Server errors (timeout, crash, gateway) don't always come back as the
+// JSON body our API routes normally send - they can be a plain-text/HTML
+// error page instead. Reading as text first and parsing manually (instead
+// of r.json(), which throws a cryptic SyntaxError straight into the UI on
+// a non-JSON body) lets us turn that into a friendly message.
+function readJsonResponse(r){
+  return r.text().then(text => {
+    let data = {};
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        data = { error: r.ok
+          ? "Réponse inattendue du serveur, réessayez."
+          : "Le serveur a rencontré une erreur (code " + r.status + "). Réessayez dans un instant." };
+      }
+    }
+    return { ok: r.ok, data };
+  });
+}
+
 const DEVICE_ID_STORAGE_KEY = "cvmatch_device_id";
 
 // Anonymous, persistent per-browser id used only to count free analyses
@@ -1306,7 +1327,7 @@ const Actions = {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ filename: file.name, mimeType: file.type, dataBase64: base64 })
         })
-          .then(r => r.json().catch(() => ({})).then(data => ({ ok: r.ok, data })))
+          .then(readJsonResponse)
           .then(({ ok, data }) => {
             if (!ok) throw new Error((data && data.error) || "Erreur lors de la lecture du fichier.");
             setState({ cvText: data.text, cvImportLoading: false, cvImportError: null });
@@ -1351,7 +1372,7 @@ const Actions = {
         code: state.unlocked ? state.momoCode : null
       })
     })
-      .then(r => r.json().then(data => ({ ok: r.ok, data })))
+      .then(readJsonResponse)
       .then(({ ok, data }) => {
         if (!ok) {
           const base = (data && data.error) || "Erreur lors de la génération, réessayez.";
@@ -1380,7 +1401,7 @@ const Actions = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cvText: state.cvText, offerText: state.offerText })
       })
-        .then(r => r.json().then(data => ({ ok: r.ok, data })))
+        .then(readJsonResponse)
         .then(({ ok, data }) => {
           if (!ok) {
             const base = (data && data.error) || "Erreur lors de la génération anglaise, réessayez.";
