@@ -10,7 +10,13 @@ module.exports = async (req, res) => {
   const { plan } = req.body || {};
   if (!PLANS.has(plan)) return res.status(400).json({ error: "Formule invalide." });
 
-  const supabase = getClient();
+  let supabase;
+  try {
+    supabase = getClient();
+  } catch (err) {
+    await reportError("create-order: getClient failed", err, { plan });
+    return res.status(500).json({ error: "Service de paiement non configuré." });
+  }
 
   let ref = null;
   for (let attempt = 0; attempt < 5 && !ref; attempt++) {
